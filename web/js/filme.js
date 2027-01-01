@@ -11,7 +11,7 @@ const CENA = ['skX', 'skY', 'skGiro', 'skFlip', 'skRoda', 'sk2X', 'sk2Y', 'sk2Gi
   'cortina', 'shape', 'shapeGiro', 'bone', 'bucket', 'marca', 'chamada']
 
 // Encaixe de cada chapéu, nas unidades do desenho original: centro, largura e inclinação.
-const CHAPEU = {
+export const CHAPEU = {
   bot: { img: 'bucket', x: 133.5, y: 15, larg: 88, giro: -0.03 },
   et: { img: 'bone', x: 117, y: 8, larg: 148, giro: 0.2 },
 }
@@ -67,7 +67,7 @@ function caminho(ctx, aneis, pivos, angulos) {
   }
 }
 
-function peca(ctx, parte, angulos = []) {
+export function peca(ctx, parte, angulos = []) {
   if (parte.fundo) { caminho(ctx, parte.fundo, parte.pivo, angulos); ctx.fillStyle = BRANCO; ctx.fill() }
   caminho(ctx, parte.tinta, parte.pivo, angulos)
   ctx.fillStyle = ctx.strokeStyle = PRETO; ctx.lineWidth = 0.7; ctx.lineJoin = 'round'
@@ -104,7 +104,7 @@ export function personagem(ctx, nome, a, boneco, imgs) {
   ctx.restore()
 }
 
-function rosto(ctx, nome, a, P) {
+export function rosto(ctx, nome, a, P) {
   const esticar = (p, kx, ky, dy = 0) => {
     ctx.save(); ctx.translate(p.pivo[0], p.pivo[1] + dy); ctx.scale(kx, ky); ctx.translate(-p.pivo[0], -p.pivo[1])
     peca(ctx, p); ctx.restore()

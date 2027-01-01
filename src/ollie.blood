@@ -1,0 +1,194 @@
+/// Ollie: o Bot repete o movimento de video/ollie_exemplo.mp4, em câmera lenta, rolando para a esquerda.
+/// A tabela `CHAVES` foi medida quadro a quadro no vídeo: a posição das rodas dá a altura e o ângulo
+/// do skate, e a cintura do skatista dá o quanto as pernas dobram.
+/// O desenho fica em `web/js/ollie.js`; o som, em `ferramentas/som_ollie.py`, que lê os instantes daqui.
+namespace animation_test
+
+/// Duração em segundos. O começo e o fim são iguais, então a animação se repete sem emenda.
+priv const OLLIE_DURACAO: f32 = 8.0
+/// O tail bate no asfalto.
+priv const OLLIE_BATE: f32 = 2.13
+/// As rodas voltam ao chão.
+priv const OLLIE_POUSA: f32 = 5.69
+
+/// Um instante medido no vídeo. Distâncias em pixels do vídeo, ângulo em graus.
+@derive(Copy)
+struct Chave {
+    t: f32
+    /// Altura do meio do skate acima do chão.
+    altura: f32
+    /// Positivo levanta o nose, que fica à esquerda.
+    angulo: f32
+    /// Desvio do skate em relação ao centro da tela.
+    x: f32
+    /// Perna: 1 esticada, 0.6 bem encolhida.
+    perna: f32
+}
+
+priv const CHAVES_N: u64 = 36
+priv const CHAVES: [Chave; 36] = [
+    Chave { t: 0.00, altura: 0.0, angulo: 0.0, x: 20.0, perna: 0.98 },
+    Chave { t: 0.60, altura: 0.0, angulo: 0.0, x: 20.0, perna: 0.97 },
+    Chave { t: 1.20, altura: 0.0, angulo: 0.0, x: 10.0, perna: 0.82 },
+    Chave { t: 1.45, altura: 0.0, angulo: 0.0, x: 0.0, perna: 0.78 },
+    Chave { t: 1.67, altura: 0.0, angulo: 0.0, x: -40.0, perna: 0.87 },
+    Chave { t: 1.83, altura: 0.0, angulo: 0.0, x: -66.0, perna: 0.95 },
+    Chave { t: 1.92, altura: 7.0, angulo: 2.5, x: -70.0, perna: 1.01 },
+    Chave { t: 2.00, altura: 42.0, angulo: 13.0, x: -64.0, perna: 1.03 },
+    Chave { t: 2.08, altura: 91.0, angulo: 28.0, x: -39.0, perna: 1.03 },
+    Chave { t: 2.17, altura: 148.0, angulo: 42.0, x: 0.0, perna: 1.00 },
+    Chave { t: 2.25, altura: 203.0, angulo: 46.0, x: 38.0, perna: 0.96 },
+    Chave { t: 2.33, altura: 248.0, angulo: 48.0, x: 64.0, perna: 0.93 },
+    Chave { t: 2.42, altura: 286.0, angulo: 47.5, x: 77.0, perna: 0.91 },
+    Chave { t: 2.50, altura: 319.0, angulo: 45.0, x: 90.0, perna: 0.87 },
+    Chave { t: 2.67, altura: 370.0, angulo: 37.0, x: 79.0, perna: 0.81 },
+    Chave { t: 2.84, altura: 393.0, angulo: 27.5, x: 55.0, perna: 0.80 },
+    Chave { t: 3.01, altura: 405.0, angulo: 17.0, x: 26.0, perna: 0.79 },
+    Chave { t: 3.18, altura: 413.0, angulo: 8.0, x: 5.0, perna: 0.77 },
+    Chave { t: 3.35, altura: 419.0, angulo: 0.4, x: -4.0, perna: 0.75 },
+    Chave { t: 3.52, altura: 423.0, angulo: -6.3, x: -7.0, perna: 0.71 },
+    Chave { t: 3.69, altura: 427.0, angulo: -11.9, x: -11.0, perna: 0.69 },
+    Chave { t: 3.86, altura: 430.0, angulo: -15.0, x: -10.0, perna: 0.67 },
+    Chave { t: 4.20, altura: 439.0, angulo: -17.5, x: -19.0, perna: 0.63 },
+    Chave { t: 4.54, altura: 445.0, angulo: -20.5, x: -24.0, perna: 0.59 },
+    Chave { t: 4.71, altura: 442.0, angulo: -21.3, x: -30.0, perna: 0.59 },
+    Chave { t: 4.88, altura: 427.0, angulo: -22.0, x: -31.0, perna: 0.60 },
+    Chave { t: 5.05, altura: 399.0, angulo: -21.0, x: -37.0, perna: 0.62 },
+    Chave { t: 5.22, altura: 347.0, angulo: -19.0, x: -37.0, perna: 0.67 },
+    Chave { t: 5.39, altura: 262.0, angulo: -13.0, x: -32.0, perna: 0.77 },
+    Chave { t: 5.56, altura: 128.0, angulo: -4.0, x: -16.0, perna: 0.93 },
+    Chave { t: 5.69, altura: 0.0, angulo: 0.0, x: 10.0, perna: 0.99 },
+    Chave { t: 5.82, altura: 0.0, angulo: 0.0, x: 24.0, perna: 0.86 },
+    Chave { t: 6.02, altura: 0.0, angulo: 0.0, x: 30.0, perna: 0.71 },
+    Chave { t: 6.45, altura: 0.0, angulo: 0.0, x: 28.0, perna: 0.87 },
+    Chave { t: 7.00, altura: 0.0, angulo: 0.0, x: 22.0, perna: 0.99 },
+    Chave { t: 8.00, altura: 0.0, angulo: 0.0, x: 20.0, perna: 0.98 },
+]
+
+/// Curva suave que passa pelos quatro valores vizinhos; `k` vai de 0 a 1 entre `b` e `c`.
+fn curva(a: f32, b: f32, c: f32, d: f32, antes: f32, agora: f32, depois: f32, k: f32) -> f32 {
+    // Nas subidas e descidas a inclinação segue os vizinhos; em picos e paradas ela zera, e a curva não passa do ponto.
+    let m1 = if (b - a) * (c - b) <= 0.0 { 0.0 } else { (c - a) / (antes + agora) * agora }
+    let m2 = if (c - b) * (d - c) <= 0.0 { 0.0 } else { (d - b) / (agora + depois) * agora }
+    let k2 = k * k
+    let k3 = k2 * k
+    (2.0 * k3 - 3.0 * k2 + 1.0) * b + (k3 - 2.0 * k2 + k) * m1 + (3.0 * k2 - 2.0 * k3) * c + (k3 - k2) * m2
+}
+
+/// Estado medido no instante `t`, interpolado entre as chaves.
+fn medida(t: f32) -> Chave {
+    let i: u64 = 0
+    for n in 0u64..CHAVES_N - 1u64 { if CHAVES[n].t <= t { i = n } }
+    let a = CHAVES[if i == 0u64 { 0u64 } else { i - 1u64 }]
+    let b = CHAVES[i]
+    let c = CHAVES[i + 1u64]
+    let d = CHAVES[if i + 2u64 >= CHAVES_N { CHAVES_N - 1u64 } else { i + 2u64 }]
+    let agora = c.t - b.t
+    let antes = if b.t > a.t { b.t - a.t } else { agora }
+    let depois = if d.t > c.t { d.t - c.t } else { agora }
+    let u = (t - b.t) / agora
+    let k = if u < 0.0 { 0.0 } else if u > 1.0 { 1.0 } else { u }
+    let h = curva(a.altura, b.altura, c.altura, d.altura, antes, agora, depois, k)
+    Chave {
+        t
+        altura: if h < 0.0 { 0.0 } else { h }
+        angulo: curva(a.angulo, b.angulo, c.angulo, d.angulo, antes, agora, depois, k)
+        x: curva(a.x, b.x, c.x, d.x, antes, agora, depois, k)
+        perna: curva(a.perna, b.perna, c.perna, d.perna, antes, agora, depois, k)
+    }
+}
+
+pub const OLLIE_N: u64 = 25u64
+
+/// Preenche um quadro. A ordem é a mesma de `NOMES` em `web/js/ollie.js`.
+/// Gestos dos braços no instante `t`: ombro da frente, cotovelo da frente, ombro de trás, cotovelo de trás.
+fn bracos(t: f32) -> [f32; 4] {
+    let no_ar = faixa(t, OLLIE_BATE, 2.6) - faixa(t, 5.3, 5.85)
+    let agacha = faixa(t, 0.8, 1.45) - faixa(t, 1.5, 1.85)
+    let puxa = faixa(t, 1.55, 2.0) - faixa(t, 5.75, 6.1)
+    let absorve = faixa(t, OLLIE_POUSA, 6.02) - faixa(t, 6.1, 6.8)
+    let respira = (t * motion.TAU / 2.0).sin() * 0.03
+    [
+        // Braço da frente: abre para equilibrar.
+        0.08 + agacha * 0.12 + puxa * 0.50 + no_ar * 0.42 + absorve * 0.18 + respira,
+        0.05 + agacha * 0.35 + no_ar * 0.18 + absorve * 0.20,
+        // Braço de trás: sobe com força no estouro e segue aberto até o pouso.
+        0.08 + agacha * 0.25 + puxa * 1.45 + 0.55 * (faixa(t, 1.7, 2.05) - faixa(t, 2.3, 3.2)) + absorve * 0.18 - respira,
+        0.05 + agacha * 0.9 + 0.7 * (faixa(t, 1.55, 1.75) - faixa(t, 1.8, 2.1)) + no_ar * 0.15 + absorve * 0.20,
+    ]
+}
+
+fn quadro_ollie(t: f32, mut out: [f32]) {
+    let m = medida(t)
+    let no_ar = faixa(t, OLLIE_BATE, 2.6) - faixa(t, 5.2, 5.75)
+    let agacha = faixa(t, 0.8, 1.45) - faixa(t, 1.5, 1.85)
+    let absorve = faixa(t, OLLIE_POUSA, 6.02) - faixa(t, 6.1, 6.8)
+    // O que é leve chega atrasado: antebraços, mãos e cabeça seguem o corpo com uma pequena demora.
+    let agora = bracos(t)
+    let antes = bracos(t - 0.07)
+    // Velocidade vertical: subindo, os braços pesam para baixo; caindo, flutuam.
+    let sobe = (m.altura - medida(t - 0.10).altura) / 200.0
+    let cabeceia = faixa(t, OLLIE_POUSA + 0.06, 6.08) - faixa(t, 6.12, 6.75)
+    // O pé da frente arrasta do meio até o nose e leva o skate junto; os dois se ajeitam no fim.
+    let volta = faixa(t, 6.9, 7.6)
+    let pe_frente = -0.05 - 0.41 * faixa(t, 2.02, 2.58) + 0.12 * faixa(t, 2.9, 3.6) + 0.29 * volta
+    let pe_tras = 0.66 - 0.13 * faixa(t, 2.5, 3.1) - 0.07 * faixa(t, 5.0, 5.6) + 0.20 * volta
+    // Em que lado o shape se mostra: positivo, a arte de baixo; negativo, a lixa.
+    let mostra = 0.62 * (faixa(t, 2.05, 2.32) - faixa(t, 2.62, 3.12)) - 0.24 * (faixa(t, 3.2, 3.6) - faixa(t, 3.9, 4.35)) + 0.30 * (faixa(t, 4.4, 4.9) - faixa(t, 5.2, 5.58))
+    let bate = arco((t - OLLIE_BATE) / 0.22)
+    let pousa = arco((t - OLLIE_POUSA) / 0.34)
+    let v: [f32; 25] = [
+        m.x, m.altura, m.angulo * motion.TAU / 360.0, mostra, m.perna,
+        pe_frente, pe_tras,
+        // Corpo: inclina para a frente no ar, com o ombro de trás mais alto.
+        -agacha * 0.05 - no_ar * 0.10 * faixa(t, 2.6, 3.6) + absorve * 0.07,
+        // Cabeça e olhar acompanham o pé da frente.
+        -0.05 - agacha * 0.10 - no_ar * 0.07 + cabeceia * 0.05 - sobe * 0.05,
+        1.0 + agacha * 1.4 + no_ar * 1.6 + cabeceia * 2.6 - sobe * 1.2,
+        agora[0] - sobe * 0.16, antes[1] - sobe * 0.10,
+        agora[2] - sobe * 0.16, antes[3] - sobe * 0.10,
+        -sobe * 0.22 + (t * 5.0).sin() * 0.03 * no_ar,
+        piscada(t, 4.0, 3.3),
+        // O bucket flutua um pouco na descida e assenta depois do pouso.
+        -7.0 * (faixa(t, 4.8, 5.45) - faixa(t, 5.72, 5.86)) + 2.0 * arco((t - 5.84) / 0.25),
+        // Chão corrido, em pixels. A velocidade é constante, e o total fecha o ciclo do cenário.
+        t * 600.0,
+        bate, pousa, (t - OLLIE_BATE) / 0.55, (t - OLLIE_POUSA) / 0.7,
+        // Câmera: aproxima de leve no ar e treme nas batidas.
+        1.0 + 0.035 * (faixa(t, 2.0, 3.4) - faixa(t, 4.9, 6.2)),
+        bate * (t * 95.0).sin() * 5.0 + pousa * (t * 95.0).sin() * 10.0,
+        // O tênis da frente deita de lado enquanto raspa a lixa até o nose.
+        faixa(t, 2.02, 2.22) - faixa(t, 2.5, 2.95),
+    ]
+    for i in 0u64..OLLIE_N { out[i] = v[i] }
+}
+
+@export("ollie_duracao")
+pub fn ollie_duracao() -> f32 { OLLIE_DURACAO }
+
+@export("ollie_quadro")
+pub fn ollie_quadro(t: f32, mut out: [f32]) -> u32 {
+    if out.len() < OLLIE_N { return 0u32 }
+    quadro_ollie(t, mut out)
+    OLLIE_N.to_u32()
+}
+
+test "o ollie sai do chão na batida e volta no pouso" {
+    assert medida(1.5).altura == 0.0
+    assert medida(4.5).altura > 430.0
+    assert medida(OLLIE_POUSA + 0.01).altura < 1.0
+    assert medida(2.33).angulo > 45.0
+    assert medida(4.88).angulo < -20.0
+}
+
+test "o skate nunca entra no chão" {
+    for i in 0u64..800u64 { assert medida(i.to_f32() * 0.01).altura >= 0.0 }
+}
+
+test "o ollie termina como começou" {
+    let a: [f32; 25] = [0.0; 25]
+    let b: [f32; 25] = [0.0; 25]
+    quadro_ollie(0.0, mut a)
+    quadro_ollie(OLLIE_DURACAO, mut b)
+    for i in 0u64..17u64 { assert abs32(a[i] - b[i]) < 0.02 }
+}

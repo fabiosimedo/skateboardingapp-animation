@@ -40,11 +40,14 @@ with sync_playwright() as p:
     print("Capa:", CAPA)
     if "--capa" in sys.argv: sys.exit()
     total = round(pag.evaluate("filme.duracao") * FPS)
-    # A faixa de áudio vai muda: alguns aplicativos recusam vídeo sem nenhuma.
+    # Com som próprio em web/audio/ID.mp3, ele entra no vídeo. Sem ele, a faixa vai muda,
+    # porque alguns aplicativos recusam vídeo sem nenhuma.
+    som = os.path.join(RAIZ, "web", "audio", f"{ID}.mp3")
+    audio = ["-i", som] if os.path.exists(som) else ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
-        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+        *audio, "-t", str(total / FPS), "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
         "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp], stdin=subprocess.PIPE)
+        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp], stdin=subprocess.PIPE)
     for i in range(total):
         url = pag.evaluate("t => { filme.ir(t); return document.getElementById('tela').toDataURL('image/jpeg', 0.95) }", i / FPS)
         ff.stdin.write(base64.b64decode(url.split(",")[1]))

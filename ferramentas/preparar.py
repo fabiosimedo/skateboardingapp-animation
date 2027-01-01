@@ -75,6 +75,8 @@ M = 133.5
 bot = {
  "pernaE": {"area": [(100,166),(121.5,166),(121.5,264),(70,264),(70,200),(92,195)], "pivo": [[118,168],[101,209],[95,255]],
     "pesos": lambda x, y: [suave(166, 174, y), suave(206, 210, y), 0*x]},
+ # So a bota, para os pes poderem seguir o skate no ollie; ali a canela e desenhada a parte.
+ "botaE": {"area": [(70,206.5),(121.5,206.5),(121.5,264),(70,264)], "pivo": [[93.5,259.5],[101,208]]},
  "tronco": {"area": [(98,87),(169,87),(171,140),(157,142),(157,173),(111,173),(111,142),(96,140)], "pivo": [[M,170]]},
  "bracoE": {"area": [(40,86),(97.5,86),(104,90),(104,100),(96,106),(92,200),(40,200)], "pivo": [[100,94],[79,126],[72,162]],
     "pesos": lambda x, y: [suave(0, 7, 101 - x), suave(122, 127, y), suave(159, 164, y)]},
@@ -98,7 +100,7 @@ def espelhar(d, eixo, nomes):
         def e(r):
             r = list(r); r[0::5] = [round(2*eixo - v, 2) for v in r[0::5]]; return r
         d["partes"][n + "D"] = {"tinta": [e(r) for r in p["tinta"]], "fundo": [e(r) for r in p["fundo"]], "pivo": [[2*eixo - a, b] for a, b in p["pivo"]]}
-b = personagem("bot_v001.png", bot, bsolta, M); espelhar(b, M, ["perna", "braco"])
+b = personagem("bot_v001.png", bot, bsolta, M); espelhar(b, M, ["perna", "braco", "bota"])
 e = personagem("et_v001.png", et, esolta, C); espelhar(e, C, ["perna", "braco"])
 json.dump({"bot": b, "et": e}, open(f"{OUT}/personagens.json", "w"), separators=(",", ":"))
 

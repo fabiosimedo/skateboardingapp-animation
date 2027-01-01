@@ -9,6 +9,6 @@ Package {
         Dep { name: "motion", source: .Blood },
     ]
     ffi: Ffi {
-        symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "filme_*", "colagem_*"]
+        symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "filme_*", "colagem_*", "ollie_*"]
     }
 }
