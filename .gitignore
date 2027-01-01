@@ -10,3 +10,5 @@
 /web/surface.wasm
 /video/
 __pycache__/
+/.bloodshot/
+/teste/
