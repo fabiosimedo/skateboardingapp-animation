@@ -1,0 +1,122 @@
+/// Colagem: seis imagens quadradas num grid de 2 colunas por 3 linhas que trocam de lugar ao acaso.
+/// A `semente` decide o sorteio: a mesma semente dá sempre a mesma dança, e assim o vídeo sai igual.
+/// A última troca volta à arrumação inicial, então a animação se repete sem emenda.
+namespace animation_test
+
+/// Lado de cada quadrado e espaço entre eles. O grid inteiro cabe no corte 3:4 do perfil do Instagram.
+priv const LADO: f32 = 464.0
+priv const VAO: f32 = 20.0
+
+/// Cada troca dura `PASSO` segundos: uma pausa para ver as imagens e depois o movimento.
+priv const TROCAS: u64 = 12u64
+priv const PASSO: f32 = 1.25
+priv const PAUSA: f32 = 0.38
+
+/// Próximo número sorteado (gerador de Park e Miller, que nunca estoura um u64).
+fn sorteio(s: u64) -> u64 { (s * 48271u64) % 2147483647u64 }
+
+/// Quantas imagens ficam paradas entre duas arrumações.
+fn paradas(a: [u64; 6], b: [u64; 6]) -> u64 {
+    let n: u64 = 0
+    for i in 0u64..6u64 { if a[i] == b[i] { n += 1 } }
+    n
+}
+
+/// Casa (0 a 5) de cada imagem antes e depois da troca `k`.
+fn troca(semente: u64, k: u64) -> ([u64; 6], [u64; 6]) {
+    let inicio: [u64; 6] = [0, 1, 2, 3, 4, 5]
+    let antes = inicio
+    let depois = inicio
+    let s = (semente * 7919u64 + 17u64) % 2147483646u64 + 1u64
+    for passo in 0u64..=k {
+        antes = depois
+        if passo + 1u64 == TROCAS {
+            depois = inicio
+        } else {
+            // Sorteia até quase todas mudarem de casa; a penúltima também precisa diferir da inicial.
+            for tentativa in 0u64..60u64 {
+                let nova = antes
+                for i in 0u64..5u64 {
+                    s = sorteio(s)
+                    let j = i + (s / 7u64) % (6u64 - i)
+                    let guarda = nova[i]
+                    nova[i] = nova[j]
+                    nova[j] = guarda
+                }
+                let serve = paradas(antes, nova) <= 1u64 && (passo + 2u64 != TROCAS || paradas(nova, inicio) <= 1u64)
+                if serve || tentativa == 59u64 {
+                    depois = nova
+                    break
+                }
+            }
+        }
+    }
+    (antes, depois)
+}
+
+fn casa_x(c: u64) -> f32 { 540.0 + ((c % 2u64).to_f32() - 0.5) * (LADO + VAO) }
+fn casa_y(c: u64) -> f32 { 960.0 + ((c / 2u64).to_f32() - 1.0) * (LADO + VAO) }
+
+/// Grava 5 números por imagem: x, y, escala, giro e altura (quem está mais alto passa por cima).
+fn colagem(t: f32, semente: u64, mut out: [f32]) {
+    let total = TROCAS.to_f32() * PASSO
+    let agora = if t < 0.0 { 0.0 } else if t >= total { 0.0 } else { t }
+    let k = (agora / PASSO).to_u64()
+    let (antes, depois) = troca(semente, if k >= TROCAS { TROCAS - 1u64 } else { k })
+    let local = agora - k.to_f32() * PASSO
+    for i in 0u64..6u64 {
+        let r = sorteio(sorteio(semente * 31u64 + k * 101u64 + i * 977u64 + 1u64))
+        let atraso = (r % 100u64).to_f32() * 0.0014
+        let lado = if (r / 100u64) % 2u64 == 0u64 { 1.0 } else { -1.0 }
+        let p = if antes[i] == depois[i] { 0.0 } else { mola(local, PAUSA + atraso, 0.42, 0.12) }
+        let (x0, y0) = (casa_x(antes[i]), casa_y(antes[i]))
+        let (x1, y1) = (casa_x(depois[i]), casa_y(depois[i]))
+        let voo = arco(p)
+        // O caminho faz uma curva de lado, para as imagens desviarem umas das outras.
+        out[i * 5u64] = mistura(x0, x1, p) + (y1 - y0) * 0.16 * voo * lado
+        out[i * 5u64 + 1u64] = mistura(y0, y1, p) - (x1 - x0) * 0.16 * voo * lado
+        out[i * 5u64 + 2u64] = 1.0 - 0.10 * voo
+        out[i * 5u64 + 3u64] = voo * 0.10 * lado
+        out[i * 5u64 + 4u64] = voo
+    }
+}
+
+@export("colagem_duracao")
+pub fn colagem_duracao() -> f32 { TROCAS.to_f32() * PASSO }
+
+@export("colagem_quadro")
+pub fn colagem_quadro(t: f32, semente: u32, mut out: [f32]) -> u32 {
+    if out.len() < 30u64 { return 0u32 }
+    colagem(t, semente.to_u64(), mut out)
+    30u32
+}
+
+test "cada troca usa as seis casas, sem repetir" {
+    for semente in 1u64..40u64 {
+        for k in 0u64..TROCAS {
+            let (antes, depois) = troca(semente, k)
+            let soma: u64 = 0
+            for c in 0u64..6u64 { for i in 0u64..6u64 { if depois[i] == c { soma += 1 } } }
+            assert soma == 6u64
+            for c in 0u64..6u64 {
+                let achou = false
+                for i in 0u64..6u64 { if depois[i] == c { achou = true } }
+                assert achou
+            }
+            assert paradas(antes, depois) <= 1u64
+        }
+    }
+}
+
+test "a colagem termina como começou" {
+    for semente in 1u64..40u64 {
+        let a: [f32; 30] = [0.0; 30]
+        let b: [f32; 30] = [0.0; 30]
+        colagem(0.0, semente, mut a)
+        colagem(TROCAS.to_f32() * PASSO - 0.002, semente, mut b)
+        for i in 0u64..6u64 {
+            assert abs32(a[i * 5u64] - b[i * 5u64]) < 2.0
+            assert abs32(a[i * 5u64 + 1u64] - b[i * 5u64 + 1u64]) < 2.0
+        }
+    }
+}

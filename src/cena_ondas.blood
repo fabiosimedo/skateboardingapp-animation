@@ -1,0 +1,18 @@
+/// Ondas: pontos em grade cuja altura e tamanho seguem duas senoides defasadas.
+namespace animation_test
+
+fn cena_ondas(mut c: ui.canvas.Ctx, w: f32, h: f32, t: f32) {
+    let linhas = 9u64
+    let colunas = 26u64
+    for l in 0u64..linhas {
+        let fl = l.to_f32()
+        let cor = ui.Color.from_rgb(0x58c4ddu32, 1.0).mix_srgb(ui.Color.from_rgb(0x9b7bffu32, 1.0), fl / 8.0)
+        for k in 0u64..colunas {
+            let fk = k.to_f32()
+            let fase = t * 2.2 + fk * 0.34 + fl * 0.55
+            let y = h * (0.18 + fl * 0.08) + fase.sin() * h * 0.055 + (fase * 0.5 + fl).cos() * h * 0.03
+            let x = w * (fk + 0.5) / colunas.to_f32()
+            disco(mut c, x, y, 2.4 + (fase.cos() + 1.0) * 1.3, cor.with_alpha(0.45 + (fase.cos() + 1.0) * 0.27))
+        }
+    }
+}

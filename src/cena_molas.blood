@@ -1,0 +1,27 @@
+/// Molas: a mesma ida e volta com nove níveis de quique, do seco ao elástico.
+namespace animation_test
+
+priv const MOLAS: u64 = 9u64
+priv const TROCA_S: f32 = 1.8
+
+fn cena_molas(mut c: ui.canvas.Ctx, w: f32, h: f32, t: f32) {
+    let margem = w * 0.25
+    let passo = h / (MOLAS.to_f32() + 1.0)
+    let raio = if passo * 0.34 < 18.0 { passo * 0.34 } else { 18.0 }
+    let volta = (t / TROCA_S).to_u64()
+    let desde = t - volta.to_f32() * TROCA_S
+    let indo = volta % 2u64 == 0u64
+    let de = if indo { margem } else { w - margem }
+    let para = if indo { w - margem } else { margem }
+    for i in 0u64..MOLAS {
+        let k = i.to_f32() / (MOLAS - 1u64).to_f32()
+        let y = passo * (i.to_f32() + 1.0)
+        let mola = motion.Spring { duration: 0.55, bounce: k * 0.65 }
+        // `pose` é uma fórmula fechada: dá a posição exata em qualquer instante.
+        let p = motion.pose(motion.segment(mola, de, 0.0, para), desde - i.to_f32() * 0.03)
+        let trilho = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(0xffffffu32, 0.08) }
+        c.line(ui.canvas.Pt.new(margem, y), ui.canvas.Pt.new(w - margem, y), trilho)
+        let cor = ui.Color.from_rgb(0xff5a4eu32, 1.0).mix_srgb(ui.Color.from_rgb(0xffc857u32, 1.0), k)
+        disco(mut c, p.x, y, raio, cor)
+    }
+}

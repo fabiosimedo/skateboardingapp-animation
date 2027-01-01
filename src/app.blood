@@ -1,0 +1,111 @@
+/// Estado, botões e palco. Para adicionar uma animação: crie `cena_*.blood` com uma função
+/// `(mut ui.canvas.Ctx, f32, f32, f32)`, e inclua a cena em `Cena`, `CENAS`, `nome` e `pintar`.
+namespace animation_test
+
+@derive(Copy, Eq)
+pub enum Cena { Molas, Orbitas, Ondas }
+
+priv const CENAS: [Cena; 3] = [Cena.Molas, Cena.Orbitas, Cena.Ondas]
+
+@derive(Copy, Eq)
+pub enum Msg { Escolher(Cena), Pausar, Velocidade }
+
+@derive(Copy)
+pub struct Model {
+    cena: Cena = .Molas
+    tocando: bool = true
+    /// Multiplicador do tempo: 1.0 é normal, 0.25 é câmera lenta.
+    ritmo: f32 = 1.0
+    /// Segundos de animação já tocados. É o único relógio que as cenas enxergam.
+    t: f32 = 0.0
+    ultimo_ns: u64 = 0u64
+}
+
+/// Soma o tempo desde o último quadro. O teto de 50 ms evita saltos ao voltar para a aba.
+fn Model.avancar(mut s: Model, agora_ns: u64) {
+    if s.tocando && s.ultimo_ns > 0u64 && agora_ns > s.ultimo_ns {
+        let dt = (agora_ns - s.ultimo_ns).to_f32() / 1_000_000_000.0
+        s.t = s.t + (if dt > 0.05 { 0.05 } else { dt }) * s.ritmo
+    }
+    s.ultimo_ns = agora_ns
+}
+
+fn nome(c: Cena) -> str {
+    match c {
+        .Molas => "Molas"
+        .Orbitas => "Órbitas"
+        .Ondas => "Ondas"
+    }
+}
+
+fn pintar(cena: Cena, mut c: ui.canvas.Ctx, w: f32, h: f32, t: f32) {
+    match cena {
+        .Molas => cena_molas(mut c, w, h, t)
+        .Orbitas => cena_orbitas(mut c, w, h, t)
+        .Ondas => cena_ondas(mut c, w, h, t)
+    }
+}
+
+/// Um disco preenchido: um anel cuja espessura é igual ao raio.
+fn disco(mut c: ui.canvas.Ctx, x: f32, y: f32, raio: f32, cor: ui.Color) {
+    c.arc(ui.canvas.Pt.new(x, y), raio * 0.5, 0.0, motion.TAU, ui.canvas.StrokeStyle { width: raio, ink: cor })
+}
+
+/// Largura fixa: no navegador o texto é medido por aproximação, e um botão justo corta a última letra.
+fn botao(mut v: ui.View<Msg>, chave: str, texto: str, largura: f32, ativo: bool, move msg: Msg) {
+    let st = v.style(ui.Style {
+        bg: .Some(if ativo { ui.Color.from_rgb(0xf4f1eau32, 1.0) } else { ui.Color.from_rgb(0x24272eu32, 1.0) })
+        color: .Some(if ativo { ui.Color.from_rgb(0x15171bu32, 1.0) } else { ui.Color.from_rgb(0xd6d9dfu32, 1.0) })
+        radius: 8.0
+        pad: ui.Insets.xy(10.0, 10.0)
+        font: ui.Font.sized(14.0, ui.FACE_MEDIUM)
+    })
+    v.button_box(chave, texto, .Fixed(largura), .Fixed(40.0), st, move msg)
+}
+
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    let w = v.width()
+    let h = v.height()
+    let palco_h = if h > 180.0 { h - 124.0 } else { 56.0 }
+    v.col("raiz", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.canvas("palco", ui.Size { w, h: palco_h }) { mut c, _ => pintar(s.cena, mut c, w, palco_h, s.t) }
+        v.decorative()
+        let barra = v.style(ui.Style { pad: ui.Insets.xy(16.0, 8.0) })
+        v.col("barra", ui.Box { style: barra, gap: 8.0 }) { mut v =>
+            v.row("cenas", ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+                for c in CENAS { botao(mut v, nome(c), nome(c), 88.0, s.cena == c, Msg.Escolher(c)) }
+            }
+            v.row("controles", ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+                botao(mut v, "pausar", if s.tocando { "Pausar" } else { "Tocar" }, 88.0, false, Msg.Pausar)
+                botao(mut v, "ritmo", if s.ritmo == 1.0 { "Câmera lenta" } else { "Velocidade normal" }, 156.0, false, Msg.Velocidade)
+            }
+        }
+    }
+}
+
+pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Escolher(c) => { s.cena = c; s.t = 0.0 }
+        .Pausar => s.tocando = !s.tocando
+        .Velocidade => s.ritmo = if s.ritmo == 1.0 { 0.25 } else { 1.0 }
+    }
+    cmds
+}
+
+test "pausar congela o tempo" {
+    let m = Model {}
+    m.avancar(1_000_000_000u64)
+    m.avancar(1_016_000_000u64)
+    assert m.t > 0.0
+    let antes = m.t
+    m.tocando = false
+    m.avancar(1_032_000_000u64)
+    assert m.t == antes
+}
+
+test "voltar para a aba não dá salto" {
+    let m = Model {}
+    m.avancar(1_000_000_000u64)
+    m.avancar(61_000_000_000u64)
+    assert m.t <= 0.05
+}

@@ -1,0 +1,25 @@
+/// Órbitas: cada arco gira em uma velocidade própria e leva um disco na ponta.
+namespace animation_test
+
+fn cena_orbitas(mut c: ui.canvas.Ctx, w: f32, h: f32, t: f32) {
+    let lado = if w < h { w } else { h }
+    let cx = w * 0.5
+    let cy = h * 0.5
+    disco(mut c, cx, cy, lado * 0.035, ui.Color.from_rgb(0xffc857u32, 1.0))
+    for i in 0u64..7u64 {
+        let k = i.to_f32()
+        let raio = lado * (0.10 + k * 0.053)
+        let a = t * (2.4 - k * 0.27) + k * 0.9
+        let cor = ui.Color.from_rgb(0x58c4ddu32, 1.0).mix_srgb(ui.Color.from_rgb(0xff5a4eu32, 1.0), k / 6.0)
+        let trilha = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(0xffffffu32, 0.08) }
+        c.arc(ui.canvas.Pt.new(cx, cy), raio, 0.0, motion.TAU, trilha)
+        // A cauda some aos poucos: fatias curtas, cada uma mais opaca que a anterior.
+        for j in 0u64..12u64 {
+            let fim = a - (11.0 - j.to_f32()) * 0.11
+            let alfa = (j.to_f32() + 1.0) / 12.0
+            let cauda = ui.canvas.StrokeStyle { width: 3.0, ink: cor.with_alpha(alfa * 0.8) }
+            c.arc(ui.canvas.Pt.new(cx, cy), raio, fim - 0.11, fim, cauda)
+        }
+        disco(mut c, cx + a.cos() * raio, cy + a.sin() * raio, lado * 0.013 + 2.0, cor)
+    }
+}

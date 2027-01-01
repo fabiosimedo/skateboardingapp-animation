@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Animações da skateboardingapp: o Bot, o ET, o boné e o bucket em movimento.">
+<meta name="theme-color" content="#0b0b0c">
+<title>skateboardingapp | animações</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7.5' fill='white' stroke='black'/%3E%3Cpath d='M8 .5a7.5 7.5 0 0 0 0 15z'/%3E%3C/svg%3E">
+<style>
+  @font-face { font-family:"Space Grotesk"; font-weight:700; font-display:swap; src:url(fontes/space-grotesk-700.woff2) format("woff2") }
+  * { box-sizing:border-box }
+  :root { color-scheme:dark; background:#0b0b0c; color:#f0ece0; font:700 16px/1.4 "Space Grotesk",system-ui,sans-serif }
+  body { margin:0; height:100svh; display:flex; flex-direction:column; align-items:center; gap:10px;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) max(10px,env(safe-area-inset-bottom)) env(safe-area-inset-left) }
+  .palco { flex:1; min-height:0; width:100%; display:grid; place-items:center }
+  #tela { display:block; max-width:100%; max-height:100%; min-width:0; min-height:0; aspect-ratio:9/16; cursor:pointer; background:#f8cb15 }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; width:min(100%,560px); padding:10px 14px 0 }
+  h1 { margin:0; font-size:18px; line-height:1.2; text-wrap:balance }
+  nav { display:flex; gap:10px; align-items:center; width:min(100%,560px); padding:0 14px }
+  button { min-height:44px; padding:0 16px; border:0; border-radius:999px; background:#2a2a2e; color:inherit; font:inherit; white-space:nowrap; cursor:pointer }
+  #tocar { background:#f8cb15; color:#0b0b0c; min-width:118px }
+  input { flex:1; min-width:0; height:44px; accent-color:#f8cb15; cursor:pointer }
+  :focus-visible { outline:3px solid #fff; outline-offset:2px }
+  #menu { width:min(100% - 28px,560px); max-height:min(100% - 28px,860px); margin:auto; padding:18px; border:0; border-radius:24px; background:#1b1b1e; color:inherit }
+  #menu::backdrop { background:rgb(0 0 0 / .72) }
+  #menu .topo { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px }
+  #menu h2 { margin:0; font-size:20px }
+  #lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:14px; margin:0; padding:0; list-style:none }
+  #lista a { display:block; color:inherit; text-decoration:none; border-radius:16px }
+  #lista img { display:block; width:100%; height:auto; aspect-ratio:9/16; object-fit:cover; border-radius:16px; background:#f8cb15 }
+  #lista span { display:block; padding:8px 4px 2px }
+  #lista a[aria-current] img { box-shadow:0 0 0 3px #1b1b1e,0 0 0 6px #f8cb15 }
+  #lista a[aria-current] span { color:#f8cb15 }
+  #erro { margin:0; padding:12px 16px; color:#ff9b92 }
+  .oculto { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+</style>
+</head>
+<body>
+  <header>
+    <h1 id="titulo">Animações</h1>
+    <button id="abrir-menu" aria-haspopup="dialog">Animações</button>
+  </header>
+  <div class="palco"><canvas id="tela" width="1080" height="1920" role="img" aria-label="Animação"></canvas></div>
+  <nav aria-label="Controles da animação">
+    <button id="tocar">Tocar</button>
+    <input id="tempo" type="range" min="0" max="29.2" step="0.01" value="0" aria-label="Tempo da animação">
+    <button id="inicio">Do início</button>
+  </nav>
+  <dialog id="menu" aria-labelledby="menu-titulo">
+    <div class="topo"><h2 id="menu-titulo">Escolha a animação</h2><button id="fechar-menu">Fechar</button></div>
+    <ul id="lista"></ul>
+  </dialog>
+  <p id="erro" role="alert" hidden></p>
+  <section id="falas" class="oculto" aria-label="Falas"></section>
+  <noscript><p>Ative o JavaScript para ver as animações.</p></noscript>
+  <script type="module" src="./js/pagina.js"></script>
+</body>
+</html>

@@ -1,0 +1,308 @@
+/// Filme: dado um instante `t`, calcula a pose de tudo que aparece na tela (1080 x 1920).
+/// Nada é guardado entre quadros, então pausar, voltar e gravar o vídeo dão sempre o mesmo resultado.
+/// Textos e tempos das falas ficam em `filme_roteiro.blood`; o desenho, em `web/js/filme.js`.
+namespace animation_test
+
+/// Altura do chão e lugar de cada um durante a conversa.
+priv const CHAO: f32 = 1480.0
+priv const BOT_X: f32 = 275.0
+priv const ET_X: f32 = 805.0
+/// Altura do shape com rodas: quem está em cima do skate fica este tanto acima do chão.
+priv const SKATE_H: f32 = 62.0
+
+/// Momentos da história, em segundos.
+priv const NAVE: f32 = 2.9
+priv const POUSO: f32 = 4.9
+priv const OLLIE: f32 = 14.2
+priv const OLLIE_AR: f32 = 1.70
+/// Meia volta, em radianos.
+priv const MEIA_VOLTA: f32 = 3.1415927
+priv const SAIDA: f32 = 21.95
+priv const CARTAZ: f32 = 24.85
+
+/// Pose de um personagem. Ângulos em radianos; braços positivos abrem para fora.
+@derive(Copy)
+struct Ator {
+    x: f32 = 0.0
+    y: f32 = 0.0
+    giro: f32 = 0.0
+    escala: f32 = 1.0
+    /// 0 em pé, 1 bem agachado.
+    agachar: f32 = 0.0
+    cabeca: f32 = 0.0
+    cabeca_y: f32 = 0.0
+    ombro_e: f32 = 0.0
+    cotovelo_e: f32 = 0.0
+    mao_e: f32 = 0.0
+    ombro_d: f32 = 0.0
+    cotovelo_d: f32 = 0.0
+    mao_d: f32 = 0.0
+    piscar: f32 = 0.0
+    falar: f32 = 0.0
+    /// Deslocamento do chapéu em relação à cabeça.
+    chapeu_x: f32 = 0.0
+    chapeu_y: f32 = 0.0
+    chapeu_giro: f32 = 0.0
+}
+
+/// 0 antes de `a`, 1 depois de `b`, com partida e chegada suaves.
+fn faixa(t: f32, a: f32, b: f32) -> f32 {
+    let u = if t <= a { 0.0 } else if t >= b { 1.0 } else { (t - a) / (b - a) }
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Vai de 0 a 1 a partir de `inicio` com uma mola: `quique` 0 é seco, 0.6 é bem elástico.
+fn mola(t: f32, inicio: f32, dur: f32, quique: f32) -> f32 {
+    if t <= inicio { return 0.0 }
+    motion.pose(motion.segment(motion.Spring { duration: dur, bounce: quique }, 0.0, 0.0, 1.0), t - inicio).x
+}
+
+/// Sobe de 0 a 1 em `a` e volta a 0 em `b`, sempre com mola.
+fn gesto(t: f32, a: f32, b: f32) -> f32 { mola(t, a, 0.45, 0.35) - mola(t, b, 0.5, 0.15) }
+
+fn mistura(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+/// Arco de um salto: 0 nas pontas, 1 no topo.
+fn arco(u: f32) -> f32 { if u <= 0.0 || u >= 1.0 { 0.0 } else { 4.0 * u * (1.0 - u) } }
+
+/// Quanto a pista já correu desde a saída: acelera no primeiro segundo e depois mantém o ritmo.
+fn estrada(t: f32) -> f32 {
+    let s = t - SAIDA
+    if s <= 0.0 { 0.0 } else if s < 1.0 { 750.0 * s * s } else { 750.0 + 1500.0 * (s - 1.0) }
+}
+
+/// Uma piscada rápida a cada `ciclo` segundos.
+fn piscada(t: f32, ciclo: f32, fase: f32) -> f32 {
+    let u = t + fase
+    let r = u - (u / ciclo).to_u64().to_f32() * ciclo
+    arco(r / 0.16)
+}
+
+/// Quanto a boca de `quem` está aberta agora.
+fn voz(t: f32, quem: Quem) -> f32 {
+    let v: f32 = 0.0
+    for i in 0u64..FALAS_N {
+        let f = fala(i)
+        if f.quem == quem && t > f.inicio && t < f.fim - 0.45 {
+            let s = (t * 17.0).sin() * 0.5 + (t * 29.0).sin() * 0.3 + 0.45
+            v = if s < 0.08 { 0.08 } else if s > 1.0 { 1.0 } else { s }
+        }
+    }
+    v
+}
+
+/// 0 no chão, 1 no topo do flip do bot. Sobe e desce rápido e plana no alto, em câmera lenta.
+fn ollie(t: f32) -> f32 {
+    let falta = 1.0 - arco((t - OLLIE) / OLLIE_AR)
+    1.0 - falta * falta
+}
+
+/// Giro do shape na manobra, de 0 a 1. Em 0.5 ele está em pé, com a logo de frente para a câmera,
+/// e fica quase parado ali para dar tempo de ver.
+fn flip(t: f32) -> f32 {
+    let u = (t - OLLIE) / OLLIE_AR
+    0.47 * faixa(u, 0.06, 0.34) + 0.06 * faixa(u, 0.30, 0.70) + 0.47 * faixa(u, 0.66, 0.94)
+}
+
+/// Altura da nave e força do feixe.
+fn nave(t: f32) -> (f32, f32, f32) {
+    let chega = mola(t, NAVE, 0.7, 0.3)
+    let parte = faixa(t, POUSO + 0.1, POUSO + 0.9)
+    let x = ET_X + (1.0 - chega) * 700.0 - parte * 1300.0 + (t * 3.0).sin() * 10.0
+    let y = 430.0 - parte * 420.0 + (t * 4.0).sin() * 8.0
+    (x, y, faixa(t, NAVE + 0.55, NAVE + 0.85) - faixa(t, POUSO - 0.1, POUSO + 0.15))
+}
+
+fn bot(t: f32) -> Ator {
+    let pousa = OLLIE + OLLIE_AR
+    // Chega freando, com o corpo jogado para trás.
+    let chega = mola(t, -0.55, 1.5, 0.0)
+    let freia = faixa(t, 0.5, 0.95) - faixa(t, 0.95, 1.5)
+    let sai = faixa(t, SAIDA, SAIDA + 0.9)
+    let prepara = faixa(t, OLLIE - 0.55, OLLIE - 0.12) - faixa(t, OLLIE - 0.1, OLLIE + 0.02)
+    let recolhe = arco((t - OLLIE - 0.08) / (OLLIE_AR - 0.1))
+    let amortece = arco((t - pousa + 0.04) / 0.5)
+    let rola = arco((t - SAIDA + 0.3) / 0.7)
+    let orgulho = gesto(t, 11.6, 13.4)
+    let aponta = gesto(t, 7.6, 9.1)
+    let voltou = gesto(t, 18.55, 19.85)
+    let bora = gesto(t, 21.05, 22.15)
+    let procura = (faixa(t, 1.3, 1.6) - faixa(t, 1.9, 2.3)) - (faixa(t, 2.0, 2.4) - faixa(t, 2.7, 3.0))
+    let susto = gesto(t, NAVE + 0.4, POUSO + 0.2)
+    let respira = (t * 2.6).sin()
+    let voo = ollie(t)
+    // O bucket sobe mais que o bot, gira e cai de volta na cabeça logo depois do pouso.
+    let u = (t - OLLIE - 0.18) / (OLLIE_AR + 0.32)
+    let solto = arco(u)
+    let batida = arco((t - OLLIE - OLLIE_AR - 0.48) / 0.4)
+    Ator {
+        x: mistura(-420.0, BOT_X, chega) + sai * (40.0 + (t * 2.1).sin() * 26.0)
+        y: CHAO - SKATE_H - voo * 430.0
+        giro: -freia * 0.16 + sai * 0.06 + procura * 0.02 - voo * 0.10
+        escala: 2.8
+        agachar: 0.10 + freia * 0.35 + prepara * 0.95 + recolhe * 0.75 + amortece * 0.85 + rola * 0.4 + respira * 0.015
+        cabeca: procura * 0.20 + susto * 0.22 + aponta * 0.12 + orgulho * (t * 9.0).sin() * 0.07 + voltou * 0.10 - batida * 0.18 + faixa(t, 16.75, 17.05) * 0.06 - faixa(t, 19.95, 20.25) * 0.06
+        cabeca_y: respira * 0.8 + batida * 7.0
+        ombro_e: 0.10 + freia * 0.9 + voo * 1.15 + prepara * 0.5 + orgulho * 0.75 + susto * 0.35 + respira * 0.03 + sai * (0.55 + (t * 3.3).sin() * 0.14)
+        cotovelo_e: freia * 0.4 + voo * 0.5 - orgulho * 1.9 + susto * 0.3
+        mao_e: (t * 5.0).sin() * 0.06
+        ombro_d: 0.10 + freia * 0.9 + voo * 1.15 + prepara * 0.5 + aponta * 0.95 + susto * 1.0 + voltou * 1.0 + bora * 2.2 - respira * 0.03 + sai * 0.5
+        cotovelo_d: freia * 0.4 + voo * 0.5 + aponta * 0.75 + susto * 1.3 + voltou * 1.5 + bora * (0.5 + (t * 14.0).sin() * 0.25)
+        mao_d: aponta * (t * 12.0).sin() * 0.18 + voltou * (t * 11.0).sin() * 0.2
+        piscar: piscada(t, 2.7, 0.9)
+        falar: voz(t, .Bot)
+        chapeu_x: (solto * 3.0).sin() * 6.0
+        chapeu_y: -solto * 66.0 + batida * 5.0
+        chapeu_giro: if u > 0.0 && u < 1.0 { faixa(u, 0.05, 0.95) * motion.TAU } else { 0.0 }
+    }
+}
+
+fn et(t: f32) -> Ator {
+    // Desce pelo feixe flutuando e amassa um pouco ao tocar o chão.
+    let desce = faixa(t, NAVE + 0.7, POUSO)
+    let flutua = (faixa(t, NAVE + 0.7, NAVE + 1.0)) * (1.0 - faixa(t, POUSO - 0.3, POUSO))
+    let pousa = arco((t - POUSO + 0.03) / 0.45)
+    let cresce = if t > NAVE + 0.6 { 1.0 } else { 0.0 }
+    let acena = gesto(t, 5.35, 7.1)
+    let mostra = gesto(t, 9.45, 10.5)
+    let aponta = gesto(t, 10.55, 11.3)
+    let acompanha = ollie(t)
+    let espanto = gesto(t, OLLIE + 0.1, 16.55)
+    let duvida = gesto(t, 16.80, 18.25)
+    let ri = faixa(t, 19.15, 19.35) - faixa(t, 19.95, 20.15)
+    let convida = gesto(t, 20.35, 21.75)
+    // Pula em cima do próprio skate antes de sair.
+    let pulo = arco((t - 21.50) / 0.45)
+    let em_cima = faixa(t, 21.60, 21.80)
+    let sai = faixa(t, SAIDA, SAIDA + 0.9)
+    let rola = arco((t - SAIDA + 0.25) / 0.7)
+    let respira = (t * 2.2 + 1.0).sin()
+    Ator {
+        x: ET_X + flutua * (t * 5.0).sin() * 14.0 + sai * ((t * 1.7).cos() * 22.0 - 10.0)
+        y: mistura(460.0, CHAO, desce) - pulo * 120.0 - em_cima * SKATE_H - ri * abs32((t * 20.0).sin()) * 9.0
+        giro: flutua * (t * 4.0).sin() * 0.07 + sai * 0.07
+        escala: 2.35 * cresce
+        agachar: 0.03 + pousa * 0.7 + pulo * 0.35 + rola * 0.45 + ri * 0.12 + respira * 0.012 + (faixa(t, 21.25, 21.45) - faixa(t, 21.47, 21.55)) * 0.5
+        cabeca: -faixa(t, 7.6, 7.9) * 0.05 + acena * (t * 6.0).sin() * 0.07 - acompanha * 0.16 + duvida * 0.20 + ri * (t * 20.0).sin() * 0.05 + aponta * -0.10 - convida * 0.10
+        cabeca_y: 2.2 + respira * 0.9
+        ombro_e: 0.05 + flutua * 0.75 + mostra * 2.25 + aponta * 1.25 + espanto * 0.55 + duvida * 0.35 + convida * 1.1 + sai * 0.7 + respira * 0.02
+        cotovelo_e: flutua * 0.3 + mostra * 0.75 + aponta * 0.2 + espanto * 0.9 - duvida * 1.2 + convida * 0.4
+        mao_e: convida * (t * 10.0).sin() * 0.3
+        ombro_d: 0.05 + flutua * 0.75 + acena * 2.0 + espanto * 0.55 + duvida * 0.35 + sai * 0.7 - respira * 0.02
+        cotovelo_d: flutua * 0.3 + acena * (0.55 + (t * 11.0).sin() * 0.35) + espanto * 0.9 - duvida * 1.2
+        mao_d: acena * (t * 11.0 - 0.8).sin() * 0.3
+        piscar: piscada(t, 3.3, 0.2)
+        falar: voz(t, .Et) + espanto * 0.55
+        chapeu_y: -pousa * 6.0 - pulo * 7.0 - ri * abs32((t * 20.0).sin()) * 2.0
+        chapeu_giro: mostra * (t * 16.0).sin() * 0.05
+    }
+}
+
+fn abs32(v: f32) -> f32 { if v < 0.0 { -v } else { v } }
+
+/// Grava um ator em 18 posições seguidas. A ordem é a mesma de `ATOR` em `web/js/filme.js`.
+fn gravar_ator(mut out: [f32], base: u64, a: Ator) {
+    let v: [f32; 18] = [
+        a.x, a.y, a.giro, a.escala, a.agachar, a.cabeca, a.cabeca_y,
+        a.ombro_e, a.cotovelo_e, a.mao_e, a.ombro_d, a.cotovelo_d, a.mao_d,
+        a.piscar, a.falar, a.chapeu_x, a.chapeu_y, a.chapeu_giro,
+    ]
+    for i in 0u64..18u64 { out[base + i] = v[i] }
+}
+
+pub const QUADRO_N: u64 = 64u64
+
+/// Preenche um quadro. Posições: 0 a 17 bot, 18 a 35 ET, 36 em diante o cenário
+/// (a ordem é a mesma de `CENA` em `web/js/filme.js`).
+fn quadro(t: f32, mut out: [f32]) {
+    let b = bot(t)
+    let e = et(t)
+    gravar_ator(mut out, 0u64, b)
+    gravar_ator(mut out, 18u64, e)
+    let (nx, ny, feixe) = nave(t)
+    let pousa = OLLIE + OLLIE_AR
+    let voo = ollie(t)
+    let vira = flip(t)
+    let prancha_et = mola(t, 20.55, 0.9, 0.15)
+    let tremor = arco((t - pousa) / 0.3) * (t * 90.0).sin() * 9.0 + arco((t - POUSO) / 0.25) * (t * 90.0).sin() * 6.0
+    let zoom = 1.0 + 0.04 * (faixa(t, OLLIE - 0.6, OLLIE) - faixa(t, pousa + 0.5, pousa + 1.2)) + 0.05 * gesto(t, 16.75, 18.15)
+    // O cenário passa rápido na chegada e na saída, e para durante a conversa.
+    let pista = mistura(-900.0, 0.0, mola(t, -0.55, 1.5, 0.0)) + estrada(t)
+    let v: [f32; 28] = [
+        // Skate do bot: posição, inclinação, giro do flip e rotação das rodas.
+        // No flip ele gira meia volta em pé e meia volta no próprio eixo, e cai de rodas para baixo.
+        b.x, CHAO - voo * 430.0 + (vira * MEIA_VOLTA).sin() * 218.0, b.giro * 0.8 * (1.0 - arco(vira)) - vira * MEIA_VOLTA, vira * MEIA_VOLTA, (b.x + estrada(t)) / 20.0,
+        // Skate do ET: entra sozinho pela direita.
+        mistura(1500.0, ET_X, prancha_et) + (e.x - ET_X) * faixa(t, 21.75, 21.85), CHAO, 0.0, 0.0, (mistura(1500.0, ET_X, prancha_et) + e.x + estrada(t)) / 20.0,
+        nx, ny, feixe,
+        zoom, tremor, pista,
+        // Poeira: lugar e andamento (0 a 1) no pouso do ET e no do bot.
+        ET_X, (t - POUSO) / 0.6, BOT_X, (t - pousa) / 0.6,
+        // Linhas de velocidade na entrada e na saída.
+        (1.0 - faixa(t, 0.3, 1.0)) + faixa(t, SAIDA + 0.1, SAIDA + 0.6) * (1.0 - faixa(t, CARTAZ, CARTAZ + 0.3)),
+        // Cartaz final: cortina, shape, giro do shape, boné, bucket, marca, chamada.
+        faixa(t, CARTAZ - 0.35, CARTAZ + 0.15),
+        mola(t, CARTAZ - 0.2, 0.8, 0.25), (1.0 - mola(t, CARTAZ - 0.2, 1.3, 0.1)) * motion.TAU * 1.25 + (t * 1.6).sin() * 0.03,
+        mola(t, CARTAZ + 0.4, 0.6, 0.4), mola(t, CARTAZ + 0.6, 0.6, 0.4),
+        mola(t, CARTAZ + 1.05, 0.5, 0.35), mola(t, CARTAZ + 1.35, 0.5, 0.3),
+    ]
+    for i in 0u64..28u64 { out[36u64 + i] = v[i] }
+}
+
+@export("filme_duracao")
+pub fn filme_duracao() -> f32 { FILME_DURACAO }
+
+@export("filme_quadro")
+pub fn filme_quadro(t: f32, mut out: [f32]) -> u32 {
+    if out.len() < QUADRO_N { return 0u32 }
+    quadro(t, mut out)
+    QUADRO_N.to_u32()
+}
+
+/// Dados da fala `i`: quem (0 bot, 1 ET), início, fim e o tamanho do balão agora (0 a 1).
+@export("filme_fala")
+pub fn filme_fala(i: u32, t: f32, mut out: [f32]) -> u32 {
+    if i.to_u64() >= FALAS_N || out.len() < 4u64 { return 0u32 }
+    let f = fala(i.to_u64())
+    out[0] = if f.quem == Quem.Bot { 0.0 } else { 1.0 }
+    out[1] = f.inicio
+    out[2] = f.fim
+    out[3] = mola(t, f.inicio, 0.38, 0.4) * (1.0 - faixa(t, f.fim - 0.14, f.fim))
+    4u32
+}
+
+@export("filme_texto")
+pub fn filme_texto(i: u32, mut out: [u8]) -> u32 {
+    if i.to_u64() >= FALAS_N { return 0u32 }
+    let s = fala_texto(i.to_u64())
+    let n = s.len()
+    if out.len() < n { return 0u32 }
+    for k in 0u64..n { out[k] = s.byte(k) }
+    n.to_u32()
+}
+
+test "as falas não se sobrepõem e cabem no filme" {
+    let antes: f32 = 0.0
+    for i in 0u64..FALAS_N {
+        let f = fala(i)
+        assert f.inicio >= antes
+        assert f.fim > f.inicio
+        antes = f.fim
+    }
+    assert antes < FILME_DURACAO
+}
+
+test "o bucket volta para a cabeça depois do ollie" {
+    assert bot(OLLIE + 0.7).chapeu_y < -40.0
+    let depois = bot(19.0)
+    assert abs32(depois.chapeu_y) < 0.5
+    assert depois.chapeu_giro == 0.0
+}
+
+test "todo quadro tem só números válidos" {
+    for i in 0u64..270u64 {
+        let v: [f32; 64] = [0.0; 64]
+        quadro(i.to_f32() * 0.1, mut v)
+        for n in v { assert std.f32.is_finite(n) }
+    }
+}

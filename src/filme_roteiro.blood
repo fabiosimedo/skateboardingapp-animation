@@ -1,0 +1,41 @@
+/// Roteiro do filme: quem fala, o que diz e quando. É o arquivo para mudar textos e tempos.
+namespace animation_test
+
+/// Duração total, em segundos.
+pub const FILME_DURACAO: f32 = 29.2
+
+@derive(Copy, Eq)
+pub enum Quem { Bot, Et }
+
+@derive(Copy)
+pub struct Fala { quem: Quem, inicio: f32, fim: f32 }
+
+pub const FALAS_N: u64 = 8u64
+
+/// Momentos do balão, em segundos. Duas falas não devem se sobrepor.
+fn fala(i: u64) -> Fala {
+    match i {
+        0 => Fala { quem: .Bot, inicio: 1.1, fim: 2.9 }
+        1 => Fala { quem: .Et, inicio: 5.3, fim: 7.3 }
+        2 => Fala { quem: .Bot, inicio: 7.5, fim: 9.2 }
+        3 => Fala { quem: .Et, inicio: 9.4, fim: 11.3 }
+        4 => Fala { quem: .Bot, inicio: 11.5, fim: 13.5 }
+        5 => Fala { quem: .Et, inicio: 16.75, fim: 18.25 }
+        6 => Fala { quem: .Bot, inicio: 18.45, fim: 19.95 }
+        _ => Fala { quem: .Et, inicio: 20.25, fim: 21.85 }
+    }
+}
+
+/// Texto de cada balão. Use `\n` para quebrar a linha.
+fn fala_texto(i: u64) -> str {
+    match i {
+        0 => "Bip… pista vazia?"
+        1 => "Vim de longe\nsó por esse rolê!"
+        2 => "Boné novo, ET?"
+        3 => "Gostou?\nE esse bucket aí?"
+        4 => "Não sai da cabeça\ncomo esse hard flip!"
+        5 => "Saiu, sim."
+        6 => "Mas voltou!"
+        _ => "Bora pro rolê?"
+    }
+}
