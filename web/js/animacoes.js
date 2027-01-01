@@ -15,4 +15,8 @@ export const ANIMACOES = [
     id: 'shape-3d', titulo: 'Shape 3D', arquivo: './video.js', capa: 14,
     descricao: 'O shape da skateboardingapp dá uma volta lenta em 3D num estúdio amarelo: a logo, a madeira clara da parte de cima e a logo de novo.',
   },
+  {
+    id: 'ollie', titulo: 'Ollie ao pôr do sol', arquivo: './ollie.js', capa: 2.6,
+    descricao: 'O Bot manda um ollie em câmera lenta numa rua escura, com o sol se pondo atrás da montanha.',
+  },
 ]

@@ -15,6 +15,7 @@ Animações verticais (1080 x 1920) da skateboardingapp, com um menu para escolh
 | Bora pro rolê? | Ao vivo, no navegador | [#bora-pro-role](https://fabiosimedo.github.io/skateboardingapp-animation/#bora-pro-role) |
 | Colagem | Ao vivo, no navegador, em loop | [#colagem](https://fabiosimedo.github.io/skateboardingapp-animation/#colagem) |
 | Shape 3D | Vídeo com som, gravado no Bloodshot | [#shape-3d](https://fabiosimedo.github.io/skateboardingapp-animation/#shape-3d) |
+| Ollie ao pôr do sol | Ao vivo, no navegador, com som, em loop | [#ollie](https://fabiosimedo.github.io/skateboardingapp-animation/#ollie) |
 
 **Nesta página:** [Começar](#começar) · [Como funciona](#como-funciona) · [Onde está cada coisa](#onde-está-cada-coisa) · [Blood em seis trechos](#blood-em-seis-trechos) · [Mudar algo](#quero-mudar-algo-onde-mexo) · [Nova animação](#incluir-uma-animação-no-menu) · [Gravar vídeos](#gravar-os-vídeos-para-reels-e-tiktok) · [Publicar](#publicar) · [Glossário](#palavras-que-aparecem-muito)
 
@@ -85,6 +86,7 @@ Com 6 amostras de luz por ponto. O tempo do notebook foi calculado a partir da m
 | [`src/filme_roteiro.blood`](src/filme_roteiro.blood) | O que cada personagem diz e em que segundo. É o mais fácil para começar |
 | [`src/filme.blood`](src/filme.blood) | Todos os movimentos do mini filme: salto, braços, nave, câmera |
 | [`src/colagem.blood`](src/colagem.blood) | O sorteio das trocas e o caminho de cada quadrado |
+| [`src/ollie.blood`](src/ollie.blood) | O ollie do Bot, com os tempos e ângulos medidos em um vídeo real |
 | [`filmes3d/shape.blood`](filmes3d/shape.blood) | A cena 3D do shape, com luzes, câmera e som |
 | [`web/js/filme.js`](web/js/filme.js) | Recebe os números do Blood e desenha os personagens e o cenário |
 | [`web/js/animacoes.js`](web/js/animacoes.js) | A lista do menu. Cada animação é um item |
@@ -96,7 +98,9 @@ Com 6 amostras de luz por ponto. O tempo do notebook foi calculado a partir da m
 |---|---|
 | `web/` | O site em si. Só esta pasta vai ao ar |
 | `web/index.html`, `web/js/pagina.js` | A página, o menu e os controles |
-| `web/js/motor.js`, `colagem.js`, `video.js` | A base comum, o desenho da colagem e o tocador de vídeos |
+| `web/js/motor.js`, `colagem.js`, `ollie.js`, `video.js` | A base comum, os desenhos da colagem e do ollie e o tocador de vídeos |
+| `web/audio/` | O som do ollie, montado por `ferramentas/som_ollie.py` |
+| `audio/` | A gravação real do skate usada no ollie, só com o trecho da manobra |
 | `web/surface.wasm` | O Blood já compilado. É gerado, então não se edita nem vai para o git |
 | `web/js/` (demais) | Arquivos do Blood 0.0.30 que desenham as cenas de teste (MIT) |
 | `imagens/` | As imagens originais. As recortadas ficam em `web/imagens/` |
@@ -194,6 +198,9 @@ test "o bucket volta para a cabeça depois do ollie" {
 | Uma fala ou o tempo dela | `src/filme_roteiro.blood` | `scripts/build.sh` e recarregar a página |
 | Um movimento do Bot ou do ET | `src/filme.blood` | `scripts/build.sh` e recarregar a página |
 | Ritmo e sorteio da colagem | `src/colagem.blood` | `scripts/build.sh` e recarregar a página |
+| Movimento ou tempo do ollie | `src/ollie.blood` | `python3 ferramentas/som_ollie.py`, `scripts/build.sh` e recarregar a página |
+| Rua, sol, montanha e luzes do ollie | `web/js/ollie.js` | Recarregar a página |
+| Som das rodas e das batidas | `ferramentas/som_ollie.py` | `python3 ferramentas/som_ollie.py` e recarregar a página |
 | Cores, cenário, balões, tamanho dos chapéus | `web/js/filme.js` | Recarregar a página |
 | Ordem inicial e aparência da colagem | `web/js/colagem.js` | Recarregar a página |
 | Nome ou ordem no menu | `web/js/animacoes.js` | Recarregar a página |
@@ -208,7 +215,8 @@ Para ver um instante parado, abra `http://localhost:8080/?t=15`. Se a página pa
 1. Crie `web/js/NOME.js` com uma função `carregar()` que devolve `{ duracao, falas: [], desenhar(ctx, t) }`. Use `colagem.js` de modelo; `laco: true` faz repetir.
 2. Ponha os movimentos em `src/NOME.blood` e libere as funções exportadas em `package.blood`, na lista `symbols`.
 3. Acrescente um item em `web/js/animacoes.js`.
-4. Rode `scripts/build.sh` e `scripts/video.py ID --capa`, que gera a capa do menu.
+4. Para ter som, ponha o arquivo em `web/audio/ID.mp3`, e o vídeo gravado sai com ele. `ollie.js` mostra como tocar na página.
+5. Rode `scripts/build.sh` e `scripts/video.py ID --capa`, que gera a capa do menu.
 
 Para um filme 3D, siga o [guia do Bloodshot](docs/GUIA-BLOODSHOT.md).
 
@@ -218,10 +226,11 @@ Para um filme 3D, siga o [guia do Bloodshot](docs/GUIA-BLOODSHOT.md).
 pip install playwright && playwright install chromium   # só na primeira vez; precisa também do ffmpeg
 scripts/video.py bora-pro-role                          # cria video/bora-pro-role.mp4
 scripts/video.py colagem                                # cria video/colagem.mp4
+scripts/video.py ollie                                  # cria video/ollie.mp4, com som
 scripts/bloodshot.sh gravar shape                       # cria video/shape-3d.mp4, com som
 ```
 
-Os dois primeiros saem com a faixa de áudio muda: escolha a música no aplicativo ao postar. O último precisa da [instalação do Bloodshot](docs/GUIA-BLOODSHOT.md).
+Os dois primeiros saem com a faixa de áudio muda: escolha a música no aplicativo ao postar. O último comando precisa da [instalação do Bloodshot](docs/GUIA-BLOODSHOT.md).
 
 ## Publicar
 

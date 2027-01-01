@@ -102,7 +102,7 @@ menu.onclose = () => { if (voltarATocar) tocar(true) }
 
 botao.onclick = tela.onclick = () => { if (semSom()) { filme.midia.muted = false; rotulo() } else tocar(!tocando) }
 // Num vídeo, a imagem só existe depois que ele chega ao ponto pedido.
-function irPara(s) { t = s; if (filme.midia) { filme.midia.onseeked = () => { if (!tocando) pintar() }; filme.midia.currentTime = s; barra.value = s } else pintar() }
+function irPara(s) { t = s; if (filme.midia && !filme.soSom) { filme.midia.onseeked = () => { if (!tocando) pintar() }; filme.midia.currentTime = s; barra.value = s } else { if (filme.soSom) filme.midia.currentTime = s; pintar() } }
 el('inicio').onclick = () => { t = 0; tocar(true) }
 barra.oninput = () => { if (!filme) return; tocar(false); irPara(+barra.value); rotulo() }
 addEventListener('hashchange', () => { const a = doEndereco(); if (a !== item) abrir(a) })
