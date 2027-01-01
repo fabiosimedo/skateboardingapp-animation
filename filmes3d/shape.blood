@@ -1,0 +1,263 @@
+/// Shape 3D: uma volta lenta do shape num estúdio amarelo. Começa na logo, mostra a madeira clara
+/// da parte de cima e termina na logo.
+/// Uma unidade da cena vale 10 cm. Compilado por scripts/bloodshot.sh, dentro do código do Bloodshot.
+/// Ajustes sem recompilar: --set para=12000ms, --set voltas=2, --set brilho=0.1
+namespace bloodshot.shape
+
+priv const DURACAO_MS: u64 = 15000
+
+/// Medidas do shape: 81 cm por 22,3 cm, com 11 mm de espessura.
+priv const MEIO: f32 = 4.05
+priv const RAIO: f32 = 1.115
+priv const GROSSURA: f32 = 0.11
+/// Onde o nose e o tail começam a levantar, e quanto levantam.
+priv const DOBRA: f32 = 2.75
+priv const PONTA: f32 = 0.24
+/// Profundidade do concave.
+priv const CONCAVE: f32 = 0.085
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn abs(x: f32) -> f32 { if x < 0.0 { -x } else { x } }
+
+/// Metade da largura na altura `y`: lados retos e pontas redondas.
+priv fn largura(y: f32) -> f32 {
+    let d = abs(y) - (MEIO - RAIO)
+    if d <= 0.0 { return RAIO }
+    let q = RAIO * RAIO - d * d
+    if q <= 0.0 { 0.0 } else { q.sqrt() }
+}
+
+/// Ponto da face de baixo (a da arte, virada para +Z). A madeira curva para trás, longe da arte.
+priv fn ponto(x: f32, y: f32) -> bloodshot.V3 {
+    let d = abs(y) - DOBRA
+    let sobe = if d > 0.0 { PONTA * d * d } else { 0.0 }
+    v(x, y, -CONCAVE * x * x / (RAIO * RAIO) - sobe)
+}
+
+priv fn normal(x: f32, y: f32) -> bloodshot.V3 {
+    let d = abs(y) - DOBRA
+    let dy = if d > 0.0 { 2.0 * PONTA * d * (if y < 0.0 { -1.0 } else { 1.0 }) } else { 0.0 }
+    v(2.0 * CONCAVE * x / (RAIO * RAIO), dy, 1.0).unit()
+}
+
+priv const AO_LONGO: u64 = 140
+priv const AO_LARGO: u64 = 24
+
+/// Altura da linha `i`, com mais linhas perto das pontas redondas.
+priv fn linha(i: u64) -> f32 { MEIO * ((i.to_f32() / AO_LONGO.to_f32() - 0.5) * std.f32.PI).sin() }
+
+/// Uma das faces: a de baixo leva a arte; a de cima, a madeira clara.
+priv fn face(cima: bool) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..=AO_LONGO {
+        let y = linha(i)
+        for j in 0..=AO_LARGO {
+            let k = j.to_f32() / AO_LARGO.to_f32() * 2.0 - 1.0
+            let x = k * largura(y)
+            let p = ponto(x, y)
+            let n = normal(x, y)
+            let u = x / RAIO * 0.5 + 0.5
+            let w = y / MEIO * 0.5 + 0.5
+            if cima { m.vertex(p.sub(n.mul(GROSSURA)), n.mul(-1.0), u, w) } else { m.vertex(p, n, u, w) }
+        }
+    }
+    let passo = AO_LARGO + 1
+    for i in 0..AO_LONGO {
+        for j in 0..AO_LARGO {
+            let a = i * passo + j
+            if cima {
+                m.triangle(a, a + passo, a + 1)
+                m.triangle(a + 1, a + passo, a + passo + 1)
+            } else {
+                m.triangle(a, a + 1, a + passo)
+                m.triangle(a + 1, a + passo + 1, a + passo)
+            }
+        }
+    }
+    m
+}
+
+/// A borda, onde aparecem as lâminas de madeira.
+priv fn borda() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    let total = AO_LONGO * 2
+    for i in 0..=total {
+        // Sobe por um lado e desce pelo outro.
+        let direita = i <= AO_LONGO
+        let y = linha(if direita { i } else { total - i })
+        let x = if direita { largura(y) } else { -largura(y) }
+        let d = abs(y) - (MEIO - RAIO)
+        let fora = if d > 0.0 { v(x, if y < 0.0 { -d } else { d }, 0.0).unit() } else { v(x, 0.0, 0.0).unit() }
+        let p = ponto(x, y)
+        let u = i.to_f32() / total.to_f32() * 20.0
+        m.vertex(p, fora, u, 0.0)
+        m.vertex(p.sub(normal(x, y).mul(GROSSURA)), fora, u, 1.0)
+    }
+    for i in 0..total {
+        let a = i * 2
+        m.triangle(a, a + 1, a + 2)
+        m.triangle(a + 1, a + 3, a + 2)
+    }
+    m
+}
+
+/// Sete lâminas de maple, em dois tons, com uma amarela no meio.
+priv fn laminas() -> Vec<u8> {
+    let px: Vec<u8> = []
+    for l in 0u64..56u64 {
+        let qual = l / 8
+        let (r, g, b) = if qual == 3 { (248u8, 196u8, 20u8) } else if qual % 2 == 0 { (222u8, 184u8, 135u8) } else { (176u8, 130u8, 84u8) }
+        for _ in 0u64..8u64 {
+            px.push(r)
+            px.push(g)
+            px.push(b)
+            px.push(255u8)
+        }
+    }
+    px
+}
+
+@derive(Copy)
+priv struct Ajustes { para_ms: u64, voltas: f32, brilho: f32 }
+
+@derive(Copy)
+pub struct Estudio {
+    priv a: Ajustes
+    priv arte: bloodshot.Map3D
+    priv madeira: bloodshot.Map3D
+    priv maple: bloodshot.Map3D
+    priv baixo: bloodshot.MeshId
+    priv cima: bloodshot.MeshId
+    priv lado: bloodshot.MeshId
+    priv fundo: bloodshot.MeshId
+    priv luz: bloodshot.MeshId
+}
+
+/// Posição do shape: gira devagar, demora mais na logo e na madeira, e termina quase parado na logo.
+priv fn pose(a: Ajustes, t: f32) -> bloodshot.Transform3D {
+    let fim = a.para_ms.to_f32() / 1000.0
+    let volta = std.f32.PI * 2.0
+    let u = ui.clamp01(t / fim)
+    // O seno freia nas duas faces e acelera de leve quando o shape está de lado.
+    let k = u - 0.055 * (u * volta * 2.0).sin()
+    // Depois do fim, a velocidade que sobrou se apaga aos poucos, sem tranco.
+    let resto = (1.0 - 0.055 * volta * 2.0) * a.voltas * volta / fim
+    let depois = if t > fim { t - fim } else { 0.0 }
+    let giro = (k - 1.0) * a.voltas * volta - 0.10 + resto * 0.9 * (1.0 - std.f32.exp(-depois / 0.9))
+    let tomba = (t * 0.55).sin() * 0.045 * (1.0 - u) // termina aprumado
+    bloodshot.Transform3D.at(v(0.0, 4.95 + (t * 0.8).sin() * 0.06, 0.0)).rotated_about(v(0.0, 0.0, 1.0), tomba).rotated_about(v(0.0, 1.0, 0.0), giro)
+}
+
+/// A câmera se aproxima sem pressa e desce até ficar na altura da logo.
+priv fn camera(t: f32) -> bloodshot.Camera3D {
+    let k = bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.35, y1: 0.0, x2: 0.30, y2: 1.0 }, ui.clamp01(t / (DURACAO_MS.to_f32() / 1000.0)))
+    let olho = v(1.2 - 1.2 * k, 6.1 - 0.9 * k, 19.8 - 2.7 * k)
+    let alvo = v(0.0, 4.95, 0.0)
+    bloodshot.Camera3D.photograph(olho, alvo, alvo.sub(olho).length(), 0.36, 0.62, 8.0)
+}
+
+impl bloodshot.Painter for Estudio {
+    fn draw(r: Estudio, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("estudio", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            cena(r, mut stage.scene3d, t, camera(t))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade { bloom_threshold: 1.6, bloom_intensity: 0.03, bloom_radius_px: 16.0, vignette: 0.10 })
+        }
+    }
+}
+
+priv fn cena(r: Estudio, mut s: bloodshot.Scene3D, t: f32, c: bloodshot.Camera3D) {
+    s.begin_shutter(c, c, bloodshot.Trace3D {
+        spp: 24u32, bounces: 3u32, sample_key: .Some(77u64)
+        denoise_passes: 4u32, coverage_filter: 0.62
+        environment: v(0.20, 0.19, 0.17), exposure: 0.60
+    })
+    let p = pose(r.a, t)
+    s.instance(r.baixo, p, bloodshot.Material3D {
+        albedo: v(1.0, 1.0, 1.0), albedo_map: r.arte, roughness: 0.42, clearcoat: 1.0, coat_roughness: r.a.brilho
+    })
+    s.instance(r.cima, p, bloodshot.Material3D {
+        albedo: v(1.0, 1.0, 1.0), albedo_map: r.maple, roughness: 0.5, clearcoat: 0.45, coat_roughness: 0.28
+    })
+    s.instance(r.lado, p, bloodshot.Material3D { albedo: v(1.0, 1.0, 1.0), albedo_map: r.madeira, roughness: 0.5 })
+    s.instance(r.fundo, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v(0.98, 0.50, 0.0), roughness: 0.9 })
+    let cima = v(0.0, 1.0, 0.0)
+    let alvo = v(0.0, 4.9, 0.0)
+    // Luz principal grande, um filete lateral que corre pelo verniz e um preenchimento suave.
+    s.area_light(r.luz, v(-7.5, 11.0, 11.0), alvo, cima, 6.0, 8.0, v(5200.0, 5050.0, 4800.0))
+    s.area_light(r.luz, v(9.5, 6.5, 4.5), alvo, cima, 1.2, 11.0, v(2300.0, 2250.0, 2200.0))
+    s.area_light(r.luz, v(4.0, 15.0, 9.0), v(0.0, 3.0, -6.0), v(0.0, 0.0, 1.0), 9.0, 5.0, v(3200.0, 3150.0, 3000.0))
+}
+
+priv fn som(caminho: str, para_ms: u64) needs { std.sys.Fs } fails { bloodshot.Error } {
+    let trilha = audio.sfx.Track.new(bloodshot.ms(DURACAO_MS), 48000u32)
+    let fim = para_ms.to_f64() / 1000.0
+    // Um toque quando a madeira fica de frente, uma subida longa e um impacto macio na volta da logo.
+    trilha.add_harmonic_tick(fim * 0.5, 440.0, -0.2, -19.0)
+    trilha.add_anticipation_riser(fim - 0.6, 2.8, -20.0)
+    trilha.add_cinema_impact(fim - 0.6, 0.85, -12.0)
+    trilha.add_harmonic_tick(fim + 0.1, 660.0, 0.2, -17.0)
+    bloodshot.write_wav_i16(caminho, trilha.master_clean(-17.0, -1.6))?
+}
+
+priv fn ler(nome: str) -> Vec<u8> needs { std.sys.Fs } fails { bloodshot.Error } {
+    std.sys.Fs.read("target/skateboardingapp/$nome") catch {
+        _ => fail bloodshot.Error { kind: bloodshot.ErrorKind.Io, detail: "falta filmes3d/$nome (rode scripts/bloodshot.sh)" }
+    }
+}
+
+priv fn montar(a: Ajustes, wav: Option<str>) -> bloodshot.Scene<Estudio> needs { std.sys.Fs } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let png = ler("shape.png")?
+    let maple = ler("madeira.png")?
+    let estudio = Estudio {
+        a, arte: g.encoded_image(png)?, madeira: g.image(8u32, 56u32, laminas())?, maple: g.encoded_image(maple)?
+        baixo: g.add(face(false)), cima: g.add(face(true)), lado: g.add(borda())
+        fundo: g.add(bloodshot.Mesh3D.cyclorama(90.0, 30.0, -9.0, 9.0, 40.0)), luz: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Giro")
+    seq.seek(bloodshot.ms(a.para_ms / 2))
+    let _ = seq.beat("Madeira")
+    seq.seek(bloodshot.ms(a.para_ms))
+    let _ = seq.beat("Logo")
+    seq.seek(bloodshot.ms(DURACAO_MS))
+    let clipes: Vec<bloodshot.AudioClip> = match wav {
+        .Some(w) => { som(w, a.para_ms)?; [bloodshot.AudioClip.single(w.clone())] }
+        .None => []
+    }
+    bloodshot.Scene<Estudio> {
+        title: "Shape 3D", duration_ns: bloodshot.ms(DURACAO_MS), rig: estudio, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(1080u32), bloodshot.EvenPx(1920u32))
+        tl: seq.compile_timeline()?, audio: clipes
+    }
+}
+
+priv fn ler_ajustes(mut p: bloodshot.FilmParams) -> Ajustes fails { bloodshot.Error } {
+    let para = p.time_ms(bloodshot.TimeParam { name: "para", domain: .Camera, default_ms: 13000, min_ms: 4000, max_ms: 14500, duration_ms: .None, help: "Quando a volta termina, com a logo de frente" })?
+    let voltas = p.float(bloodshot.FloatParam { name: "voltas", domain: .Camera, initial: 1.0, min: 0.0, max: 4.0, help: "Voltas até o fim" })?
+    let brilho = p.float(bloodshot.FloatParam { name: "brilho", domain: .Look, initial: 0.12, min: 0.03, max: 0.8, help: "Aspereza do verniz: menor brilha mais" })?
+    Ajustes { para_ms: para, voltas: voltas.to_f32(), brilho: brilho.to_f32() }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let a = ler_ajustes(mut params)?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        let wav: Option<str> = if opts.uses_audio() { .Some("target/skateboardingapp/shape.wav") } else { .None }
+        bloodshot.run_scene_cli(montar(a, wav)?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Shape 3D: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

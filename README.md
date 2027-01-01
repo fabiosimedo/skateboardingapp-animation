@@ -3,6 +3,7 @@
 Animações verticais (1080 x 1920) da skateboardingapp, com um menu para escolher entre elas. Os movimentos são escritos em [Blood](https://github.com/anomalyco/blood) e compilados para WebAssembly; a página está pronta para o GitHub Pages.
 
 - **Instalar o Blood e começar do zero:** [docs/GUIA-BLOOD.md](docs/GUIA-BLOOD.md)
+- **Filmes 3D com o Bloodshot:** [docs/GUIA-BLOODSHOT.md](docs/GUIA-BLOODSHOT.md)
 - **Repositórios de animação avaliados:** [docs/PESQUISA-ANIMACOES.md](docs/PESQUISA-ANIMACOES.md)
 
 ## Rodar
@@ -17,6 +18,7 @@ blood test          # testes
 |---|---|
 | Bora pro rolê? (mini filme com o Bot e o ET) | `/#bora-pro-role` (é também a que abre em `/`) |
 | Colagem (grid 2 x 3 que troca de lugar ao acaso, em loop) | `/#colagem` |
+| Shape 3D (vídeo com som, feito no Bloodshot) | `/#shape-3d` |
 | Cenas de teste originais, fora do menu | `/cenas.html` |
 
 ## Incluir uma animação no menu
@@ -57,6 +59,7 @@ O vídeo sai com a faixa de áudio muda: escolha a música no aplicativo ao post
 | `src/colagem.blood`, `web/js/colagem.js` | A colagem: movimento e desenho |
 | `web/js/filme.js` | Desenho do filme |
 | `web/js/animacoes.js`, `web/js/pagina.js` | Lista do menu e controles da página |
+| `filmes3d/`, `scripts/bloodshot.sh` | Filmes 3D; os prontos ficam em `web/videos/` |
 | `web/js/motor.js` | Base usada por todas as animações |
 | `imagens/` | Originais; `web/imagens/` tem as versões recortadas que o site usa |
 | `src/cena_*.blood` | Uma animação por arquivo |
